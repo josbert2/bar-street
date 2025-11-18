@@ -1,0 +1,152 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Sprint 1: Multi-tenant & Auth
+model Bar {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  users       User[]
+  drinks      Drink[]
+  sales       Sale[]
+  events      MarketEvent[]
+  settings    BarSettings?
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  password    String
+  role        Role     @default(STAFF)
+  barId       String
+  bar         Bar      @relation(fields: [barId], references: [id])
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum Role {
+  OWNER
+  STAFF
+}
+
+// Sprint 1: Drink catalog
+model Drink {
+  id              String   @id @default(cuid())
+  barId           String
+  bar             Bar      @relation(fields: [barId], references: [id])
+  
+  name            String
+  category        String
+  image           String?
+  
+  // Pricing
+  basePrice       Float
+  currentPrice    Float
+  minPrice        Float
+  maxPrice        Float
+  
+  // Market parameters
+  volatility      Float    @default(0.1)
+  elasticity      Float    @default(0.5)
+  decayRate       Float    @default(0.02)
+  
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  sales           Sale[]
+  priceHistory    PriceHistory[]
+  
+  @@index([barId, active])
+}
+
+// Sprint 2: Price tracking
+model PriceHistory {
+  id        String   @id @default(cuid())
+  drinkId   String
+  drink     Drink    @relation(fields: [drinkId], references: [id])
+  
+  price     Float
+  reason    String
+  timestamp DateTime @default(now())
+  
+  @@index([drinkId, timestamp])
+}
+
+// Sprint 3: Sales tracking
+model Sale {
+  id        String   @id @default(cuid())
+  barId     String
+  bar       Bar      @relation(fields: [barId], references: [id])
+  drinkId   String
+  drink     Drink    @relation(fields: [drinkId], references: [id])
+  
+  quantity  Int      @default(1)
+  price     Float
+  timestamp DateTime @default(now())
+  source    String   @default("pos")
+  
+  @@index([barId, timestamp])
+  @@index([drinkId, timestamp])
+}
+
+// Sprint 3: Manual events
+model MarketEvent {
+  id          String   @id @default(cuid())
+  barId       String
+  bar         Bar      @relation(fields: [barId], references: [id])
+  
+  type        EventType
+  name        String
+  description String?
+  
+  // Effect parameters
+  priceMultiplier Float?
+  duration        Int?
+  targetDrinks    String[]
+  
+  active      Boolean  @default(false)
+  startedAt   DateTime?
+  endsAt      DateTime?
+  createdAt   DateTime @default(now())
+  
+  @@index([barId, active])
+}
+
+enum EventType {
+  CRASH
+  BOOM
+  FREEZE
+  HAPPY_HOUR
+}
+
+// Sprint 1: Bar configuration
+model BarSettings {
+  id                String  @id @default(cuid())
+  barId             String  @unique
+  bar               Bar     @relation(fields: [barId], references: [id])
+  
+  // Market engine config
+  engineInterval    Int     @default(10)
+  maxPriceChange    Float   @default(0.1)
+  
+  // Circuit breaker (Sprint 4)
+  circuitBreakerEnabled Boolean @default(true)
+  maxSpikePercent       Float   @default(0.5)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
